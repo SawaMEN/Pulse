@@ -1,0 +1,97 @@
+openapi: 3.1.0
+info:
+  title: Pulse Social Network API
+  version: 1.0.0
+  description: Версионированный REST API v1 для мобильных приложений iOS/Android и внешних интеграций.
+servers:
+  - url: /api/v1
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: HexToken64
+paths:
+  /auth.php:
+    post:
+      summary: Авторизация и выпуск Bearer-токена
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [login, password]
+              properties:
+                login: { type: string }
+                password: { type: string }
+                device_name: { type: string }
+      responses:
+        '200': { description: Токен выдан }
+        '401': { description: Неверные учётные данные }
+    delete:
+      summary: Отзыв текущего Bearer-токена
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Токен отозван }
+  /feed.php:
+    get:
+      summary: Лента публикаций (all, following, popular)
+      parameters:
+        - name: mode
+          in: query
+          schema: { type: string, enum: [all, following, popular] }
+        - name: before_id
+          in: query
+          schema: { type: integer }
+        - name: offset
+          in: query
+          schema: { type: integer }
+        - name: limit
+          in: query
+          schema: { type: integer, maximum: 50 }
+      responses:
+        '200': { description: Список публикаций }
+  /posts.php:
+    get:
+      summary: Получить один пост по ID
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Объект публикации }
+    post:
+      summary: Создать новую публикацию
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties:
+                content: { type: string, maxLength: 3000 }
+      responses:
+        '201': { description: Пост создан }
+    delete:
+      summary: Удалить публикацию
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Пост удалён }
+  /profile.php:
+    get:
+      summary: Профиль пользователя и его публикации
+      parameters:
+        - name: u
+          in: query
+          schema: { type: string }
+      responses:
+        '200': { description: Данные профиля }

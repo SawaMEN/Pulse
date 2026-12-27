@@ -1,0 +1,74 @@
+name: Pulse CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        php-version: ['8.3', '8.4', '8.5']
+
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: test_root_password
+          MYSQL_DATABASE: pulse_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -u root -ptest_root_password"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP ${{ matrix.php-version }}
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php-version }}
+          extensions: curl, pdo_mysql, gd, exif, mbstring, zip, redis
+
+      - name: PHP Syntax Lint
+        run: find . -name '*.php' -not -path './vendor/*' -print0 | xargs -0 -n1 php -l
+
+      - name: Validate install.sh
+        run: |
+          bash -n install.sh
+          bash install.sh --defaults --dry-run
+          bash install.sh --update --dry-run
+
+      - name: Install Dev Dependencies
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Run PHPUnit Unit & MySQL Integration Tests
+        env:
+          PULSE_TEST_DB_HOST: 127.0.0.1
+          PULSE_TEST_DB_PORT: 3306
+          PULSE_TEST_DB_NAME: pulse_test
+          PULSE_TEST_DB_USER: root
+          PULSE_TEST_DB_PASS: test_root_password
+        run: composer test
+
+      - name: Run PHPStan Static Analysis
+        run: composer stan
+
+  docker-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash bin/start-docker.sh
+      - run: python3 tests/smoke.py
+      - run: |
+          docker compose exec -T app php bin/migrate.php
+          docker compose exec -T app php cron/backup-files.php
+          docker compose exec -T app php cron/backup.php
+      - if: failure()
+        run: docker compose logs --tail 60 web app worker scheduler

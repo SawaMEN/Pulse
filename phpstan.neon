@@ -1,0 +1,8 @@
+parameters:
+    level: 4
+    paths:
+        - includes
+        - api
+        - cron
+    ignoreErrors:
+        - '#Variable \$(pdo|config) might not be defined#'

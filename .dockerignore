@@ -1,0 +1,16 @@
+.git
+.env
+*.zip
+README.md
+.gitignore
+storage/backups
+storage/cache
+uploads
+.env.*
+!.env.example
+install.sh
+install.conf
+
+vendor
+storage
+config/config.php

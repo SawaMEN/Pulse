@@ -1,0 +1,11 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /admin.php
+Disallow: /settings.php
+Disallow: /messages.php
+Disallow: /notifications.php
+Disallow: /media.php
+Disallow: /config/
+Disallow: /storage/
+Sitemap: /sitemap.xml

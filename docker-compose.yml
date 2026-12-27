@@ -1,0 +1,158 @@
+services:
+  web:
+    image: nginx:1.27-alpine
+    container_name: pulse_web
+    restart: unless-stopped
+    ports:
+      - "${APP_BIND:-127.0.0.1}:${APP_PORT:-8080}:80"
+    volumes:
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - .:/var/www/html:ro
+      - ./uploads:/var/www/html/uploads:ro
+    depends_on:
+      - app
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 256M
+
+  app: &pulse_app
+    build: .
+    container_name: pulse_app
+    restart: unless-stopped
+    environment:
+      PULSE_DB_HOST: db
+      PULSE_DB_PORT: "3306"
+      PULSE_DB_NAME: ${MYSQL_DATABASE:-pulse_social}
+      PULSE_DB_USER: ${MYSQL_USER:-pulse}
+      PULSE_DB_PASS: "${MYSQL_PASSWORD:?Run bin/init-env.sh first}"
+      PULSE_SITE_NAME: ${SITE_NAME:-Пульс}
+      PULSE_SITE_URL: ${SITE_URL:-}
+      PULSE_PRETTY_URLS: ${PRETTY_URLS:-true}
+      PULSE_APP_KEY: "${APP_KEY:?Run bin/init-env.sh first}"
+      PULSE_METRICS_TOKEN: ${METRICS_TOKEN:-}
+      PULSE_MAIL_DRIVER: ${MAIL_DRIVER:-log}
+      PULSE_SMTP_HOST: ${SMTP_HOST:-}
+      PULSE_SMTP_PORT: ${SMTP_PORT:-587}
+      PULSE_SMTP_SECURE: ${SMTP_SECURE:-tls}
+      PULSE_SMTP_USER: ${SMTP_USER:-}
+      PULSE_SMTP_PASS: ${SMTP_PASS:-}
+      PULSE_MAIL_FROM: ${MAIL_FROM:-noreply@pulse.local}
+      PULSE_QUEUE_DRIVER: ${QUEUE_DRIVER:-sync}
+      PULSE_CACHE_DRIVER: ${CACHE_DRIVER:-file}
+      PULSE_REDIS_HOST: redis
+      PULSE_STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
+      PULSE_MEDIA_SEND_MODE: ${MEDIA_SEND_MODE:-x-accel}
+      PULSE_S3_ENDPOINT: ${S3_ENDPOINT:-}
+      PULSE_S3_REGION: ${S3_REGION:-us-east-1}
+      PULSE_S3_BUCKET: ${S3_BUCKET:-}
+      PULSE_S3_KEY: ${S3_KEY:-}
+      PULSE_S3_SECRET: ${S3_SECRET:-}
+      PULSE_S3_PUBLIC_URL: ${S3_PUBLIC_URL:-}
+      PULSE_REALTIME_DRIVER: ${REALTIME_DRIVER:-sse}
+      PULSE_CENTRIFUGO_API_URL: http://centrifugo:8000/api
+      PULSE_CENTRIFUGO_WS_URL: ${CENTRIFUGO_WS_URL:-}
+      PULSE_CENTRIFUGO_API_KEY: ${CENTRIFUGO_API_KEY:-}
+      PULSE_CENTRIFUGO_SECRET: ${CENTRIFUGO_SECRET:-}
+      PULSE_VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      PULSE_VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      PULSE_OAUTH_GOOGLE_ID: ${OAUTH_GOOGLE_ID:-}
+      PULSE_OAUTH_GOOGLE_SECRET: ${OAUTH_GOOGLE_SECRET:-}
+      PULSE_OAUTH_GITHUB_ID: ${OAUTH_GITHUB_ID:-}
+      PULSE_OAUTH_GITHUB_SECRET: ${OAUTH_GITHUB_SECRET:-}
+      PULSE_OAUTH_VK_ID: ${OAUTH_VK_ID:-}
+      PULSE_OAUTH_VK_SECRET: ${OAUTH_VK_SECRET:-}
+      PULSE_OAUTH_TELEGRAM_BOT: ${OAUTH_TELEGRAM_BOT:-}
+      PULSE_OAUTH_TELEGRAM_TOKEN: ${OAUTH_TELEGRAM_TOKEN:-}
+    volumes:
+      - ./uploads:/var/www/html/uploads
+      - ./storage:/var/www/html/storage
+    depends_on:
+      db:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 512M
+
+  worker:
+    <<: *pulse_app
+    container_name: pulse_worker
+    command: ["php", "cron/worker.php"]
+
+  scheduler:
+    <<: *pulse_app
+    container_name: pulse_scheduler
+    command: ["php", "cron/scheduler.php"]
+
+  db:
+    image: mysql:8.4
+    container_name: pulse_db
+    restart: unless-stopped
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:?Run bin/init-env.sh first}"
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-pulse_social}
+      MYSQL_USER: ${MYSQL_USER:-pulse}
+      MYSQL_PASSWORD: "${MYSQL_PASSWORD:?Run bin/init-env.sh first}"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./database.sql:/docker-entrypoint-initdb.d/01-database.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p$$MYSQL_ROOT_PASSWORD"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 1G
+
+  redis:
+    image: redis:8-alpine
+    container_name: pulse_redis
+    restart: unless-stopped
+    profiles: ["realtime", "cache"]
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256M
+
+  centrifugo:
+    image: centrifugo/centrifugo:v6
+    container_name: pulse_centrifugo
+    restart: unless-stopped
+    profiles: ["realtime"]
+    ports:
+      - "127.0.0.1:${CENTRIFUGO_PORT:-8000}:8000"
+    volumes:
+      - ./docker/centrifugo/config.json:/centrifugo/config.json:ro
+    environment:
+      CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY: ${CENTRIFUGO_SECRET:-}
+      CENTRIFUGO_HTTP_API_KEY: ${CENTRIFUGO_API_KEY:-}
+    depends_on:
+      - redis
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 256M
+
+  phpmyadmin:
+    image: phpmyadmin:latest
+    container_name: pulse_pma
+    restart: unless-stopped
+    profiles: ["tools"]
+    ports:
+      - "127.0.0.1:${PMA_PORT:-8081}:80"
+    environment:
+      PMA_HOST: db
+    depends_on:
+      - db
+
+volumes:
+  mysql_data:
