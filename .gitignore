@@ -1,0 +1,14 @@
+/.env
+/.env.*
+!/.env.example
+/vendor/
+/install.conf
+/storage/**
+!/storage/.htaccess
+!/storage/.gitkeep
+/uploads/**/*
+!/uploads/**/.htaccess
+!/uploads/**/.gitkeep
+*.log
+*.zip
+.phpunit.cache/
