@@ -4,6 +4,7 @@ on:
   push:
     branches: [main, master]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   lint-and-test:
@@ -72,3 +73,14 @@ jobs:
           docker compose exec -T app php cron/backup.php
       - if: failure()
         run: docker compose logs --tail 60 web app worker scheduler
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tests/signaling.mjs
+      - run: |
+          python3 -m pip install playwright
+          python3 -m playwright install --with-deps chromium
+          python3 tests/calls.py
