@@ -29,7 +29,7 @@ jobs:
           --health-retries=10
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Setup PHP ${{ matrix.php-version }}
         uses: shivammathur/setup-php@v2
@@ -65,14 +65,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - run: bash bin/start-docker.sh
+      - uses: actions/checkout@v6
+      - run: |
+          bash bin/init-env.sh
+          sed -i 's|^SITE_URL=.*|SITE_URL=http://localhost:8080|' .env
+          bash bin/start-docker.sh
       - run: python3 tests/smoke.py
       - run: |
           docker compose exec -T app php bin/migrate.php
           docker compose exec -T app php cron/backup-files.php
           docker compose exec -T app php cron/backup.php
           bash tests/restore.sh
+      - run: |
+          python3 -m pip install playwright
+          python3 -m playwright install chromium
+          python3 tests/passkeys.py
       - if: failure()
         run: docker compose logs --tail 60 web app worker scheduler
 
@@ -80,7 +87,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - run: node tests/signaling.mjs
       - run: |
           python3 -m pip install playwright

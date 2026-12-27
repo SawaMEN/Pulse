@@ -5,7 +5,7 @@ $dir = __DIR__ . '/../storage';
 $lock = fopen($dir . '/scheduler.lock', 'c');
 if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) { exit(1); }
 $tasks = ['publish' => 60, 'cleanup' => 3600, 'backup' => 86400, 'backup-files' => 86400];
-$once = in_array('--once', $argv, true);
+$once = in_array('--once', $argv ?? [], true);
 do {
     foreach ($tasks as $task => $interval) {
         $stamp = $dir . '/scheduler-' . $task . '.stamp';

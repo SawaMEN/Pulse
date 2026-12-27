@@ -18,8 +18,8 @@ with sync_playwright() as pw:
         page=chrome.new_page(viewport={"width":width,"height":740})
         pages.append(page)
         page.on("pageerror",lambda e: errors.append(str(e)))
-        page.set_default_timeout(4000)
-        def route(r, me=i):
+        page.set_default_timeout(12000)
+        def route(r, request=None, me=i):
             if r.request.url.endswith("webrtc.php"):
                 msg=dict(parse_qsl(r.request.post_data))
                 events.append((1-me,dict(msg,sender_id=me+1,sender_name='Test')))

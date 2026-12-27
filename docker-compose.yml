@@ -101,10 +101,14 @@ services:
       - mysql_data:/var/lib/mysql
       - ./database.sql:/docker-entrypoint-initdb.d/01-database.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p$$MYSQL_ROOT_PASSWORD"]
+      test:
+        - CMD-SHELL
+        - >-
+          MYSQL_PWD="$$MYSQL_PASSWORD" mysql --protocol=TCP -h 127.0.0.1
+          -u"$$MYSQL_USER" "$$MYSQL_DATABASE" -e 'SELECT 1 FROM users LIMIT 1'
       interval: 5s
       timeout: 5s
-      retries: 15
+      retries: 30
     deploy:
       resources:
         limits:
