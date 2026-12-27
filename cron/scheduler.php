@@ -5,7 +5,8 @@ $dir = __DIR__ . '/../storage';
 $lock = fopen($dir . '/scheduler.lock', 'c');
 if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) { exit(1); }
 $tasks = ['publish' => 60, 'cleanup' => 3600, 'backup' => 86400, 'backup-files' => 86400];
-while (true) {
+$once = in_array('--once', $argv, true);
+do {
     foreach ($tasks as $task => $interval) {
         $stamp = $dir . '/scheduler-' . $task . '.stamp';
         clearstatcache(true, $stamp);
@@ -14,5 +15,5 @@ while (true) {
         if ($status === 0) touch($stamp);
         else error_log('Scheduled task failed: ' . $task);
     }
-    sleep(60);
-}
+    if (!$once) sleep(60);
+} while (!$once);

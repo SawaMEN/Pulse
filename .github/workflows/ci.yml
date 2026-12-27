@@ -10,6 +10,7 @@ jobs:
   lint-and-test:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         php-version: ['8.3', '8.4', '8.5']
 
@@ -71,6 +72,7 @@ jobs:
           docker compose exec -T app php bin/migrate.php
           docker compose exec -T app php cron/backup-files.php
           docker compose exec -T app php cron/backup.php
+          bash tests/restore.sh
       - if: failure()
         run: docker compose logs --tail 60 web app worker scheduler
 

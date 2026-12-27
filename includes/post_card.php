@@ -1,4 +1,6 @@
 <?php
+$post = $post ?? throw new LogicException("Post template requires a post");
+$me = $me ?? null;
 $showAllComments = $showAllComments ?? false;
 $postId = (int)$post['id'];
 $isLoggedIn = !empty($me);

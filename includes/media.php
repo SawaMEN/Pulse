@@ -37,7 +37,6 @@ function upload_image(array $file, string $subdir, int $maxSize = 8388608, int $
             IMAGETYPE_JPEG => @imagecreatefromjpeg($file['tmp_name']),
             IMAGETYPE_PNG  => @imagecreatefrompng($file['tmp_name']),
             IMAGETYPE_WEBP => function_exists('imagecreatefromwebp') ? @imagecreatefromwebp($file['tmp_name']) : false,
-            default        => false,
         };
         if ($src) {
             if ($imgType === IMAGETYPE_JPEG && function_exists('exif_read_data')) {

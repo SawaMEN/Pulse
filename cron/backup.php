@@ -18,52 +18,48 @@ if (!is_dir($backupDir)) {
 }
 
 umask(0077);
-$stamp = date('Y-m-d_H-i-s');
-$sqlFile = "{$backupDir}/pulse_{$stamp}.sql";
-$gzFile = "{$sqlFile}.gz";
-
-// Пробуем mysqldump, иначе делаем резервную копию чистым PHP через PDO
-$dumped = false;
-$bin = trim((string)shell_exec('command -v mysqldump 2>/dev/null || command -v mariadb-dump 2>/dev/null'));
-if ($bin !== '') {
-    $cmd = sprintf(
-        'MYSQL_PWD=%s %s --single-transaction --quick --no-tablespaces -h %s -P %s -u %s %s > %s 2>/dev/null',
-        escapeshellarg((string)$config['db_pass']),
-        escapeshellcmd($bin),
-        escapeshellarg((string)$config['db_host']),
-        escapeshellarg((string)($config['db_port'] ?? '3306')),
-        escapeshellarg((string)$config['db_user']),
-        escapeshellarg((string)$config['db_name']),
-        escapeshellarg($sqlFile)
-    );
-    exec($cmd, $out, $code);
-    $dumped = ($code === 0 && is_file($sqlFile) && filesize($sqlFile) > 0);
-}
-
-if (!$dumped) {
-    if (is_file($sqlFile)) unlink($sqlFile);
-    fwrite(STDERR, "Consistent database dump failed. Install mysqldump and check permissions.\n");
-    exit(1);
-}
-
-// Сжатие в .gz
-if (function_exists('gzopen')) {
-    $in = fopen($sqlFile, 'rb');
-    $gz = gzopen($gzFile, 'wb9');
-    while (!feof($in)) {
-        gzwrite($gz, (string)fread($in, 65536));
+$lock = fopen($backupDir.'/database.lock','c');
+if (!$lock || !flock($lock,LOCK_EX|LOCK_NB)) exit(1);
+$finalFile = $backupDir.'/pulse_'.gmdate('Y-m-d_H-i-s').'_'.bin2hex(random_bytes(3)).'.sql.gz';
+$tmp = $finalFile.'.partial';
+$out = gzopen($tmp,'wb6');
+if (!$out) throw new RuntimeException('Cannot open backup');
+$write = static function(string $sql) use ($out): void {
+    if (gzwrite($out,$sql)!==strlen($sql)) throw new RuntimeException('Incomplete backup write');
+};
+try {
+    // All application tables are InnoDB. Stream rows from one consistent snapshot.
+    $pdo->exec('SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+    $pdo->exec("SET time_zone='+00:00'");
+    $pdo->beginTransaction();
+    $write("SET NAMES utf8mb4; SET time_zone='+00:00'; SET FOREIGN_KEY_CHECKS=0; SET sql_mode='NO_AUTO_VALUE_ON_ZERO';\n");
+    $tables=$pdo->query("SHOW FULL TABLES WHERE Table_type='BASE TABLE'")->fetchAll(PDO::FETCH_COLUMN);
+    if (!in_array('users',$tables,true)) throw new RuntimeException('Missing Pulse schema');
+    $pdo->setAttribute(PHP_VERSION_ID >= 80500 ? constant("Pdo\\Mysql::ATTR_USE_BUFFERED_QUERY") : PDO::MYSQL_ATTR_USE_BUFFERED_QUERY,false);
+    foreach ($tables as $table) {
+        $name='`'.str_replace('`','``',$table).'`';
+        $query=$pdo->query("SHOW CREATE TABLE $name");
+        $create=$query->fetchColumn(1);
+        $query->closeCursor();
+        $write("DROP TABLE IF EXISTS $name;\n$create;\n");
+        $rows=$pdo->query("SELECT * FROM $name");
+        while ($row=$rows->fetch(PDO::FETCH_NUM)) {
+            $values=array_map(static fn($v)=>$v===null?'NULL':$pdo->quote((string)$v),$row);
+            $write("INSERT INTO $name VALUES (".implode(',',$values).");\n");
+        }
+        $rows->closeCursor();
     }
-    fclose($in);
-    gzclose($gz);
-    unlink($sqlFile);
-    $finalFile = $gzFile;
-} else {
-    $finalFile = $sqlFile;
+    $pdo->commit();
+    $write("SET FOREIGN_KEY_CHECKS=1;\n");
+    if (!gzclose($out) || !rename($tmp,$finalFile)) throw new RuntimeException('Backup finalization failed');
+} finally {
+    if (is_resource($out)) gzclose($out);
+    if (is_file($tmp)) unlink($tmp);
 }
 
 // Опциональная выгрузка в S3
 if (($config['storage_driver'] ?? 'local') === 's3') {
-    s3_request($config, 'PUT', 'backups/' . basename($finalFile), (string)file_get_contents($finalFile), 'application/gzip');
+    if (!s3_request($config, 'PUT', 'backups/' . basename($finalFile), (string)file_get_contents($finalFile), 'application/gzip')) throw new RuntimeException("S3 backup upload failed");
 }
 
 // Ротация старых бэкапов

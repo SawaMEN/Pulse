@@ -25,6 +25,7 @@ paths:
               properties:
                 login: { type: string }
                 password: { type: string }
+                totp_code: { type: string, description: "Required for accounts with 2FA" }
                 device_name: { type: string }
       responses:
         '200': { description: Токен выдан }

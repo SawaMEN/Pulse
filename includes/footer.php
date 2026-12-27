@@ -1,3 +1,8 @@
+<?php
+$me = $me ?? null;
+$activeNav = $activeNav ?? "";
+$unread = $unread ?? ["messages"=>0,"notifications"=>0,"requests"=>0,"reports"=>0];
+?>
 <?php if (empty($isAuthPage)): ?>
     </main>
 

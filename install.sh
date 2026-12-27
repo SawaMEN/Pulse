@@ -888,6 +888,10 @@ install_docker_engine() {
 }
 
 install_via_docker() {
+    if [ -f "${SCRIPT_DIR}/.env" ] && [ "$DRY_RUN" -eq 0 ]; then
+        err "Файл .env уже существует. Используйте bin/start-docker.sh для сохранения ключей."
+        return 1
+    fi
     local total_steps=6
 
     step_banner 1 "$total_steps" "Проверка и установка Docker Engine"

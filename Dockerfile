@@ -1,7 +1,7 @@
 FROM php:8.5-fpm-alpine
 
 RUN apk add --no-cache \
-        libpng libjpeg-turbo libwebp freetype libzip ffmpeg oniguruma mysql-client \
+        libpng libjpeg-turbo libwebp freetype libzip ffmpeg oniguruma \
     && apk add --no-cache --virtual .build-deps \
         $PHPIZE_DEPS libpng-dev libjpeg-turbo-dev libwebp-dev freetype-dev libzip-dev oniguruma-dev \
     && docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp \
